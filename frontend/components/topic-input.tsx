@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Sparkles } from "lucide-react"
 
 interface TopicInputProps {
-  onSubmit: (topic: string) => void
+  onSubmit: (topic: string) => void | Promise<void>
 }
 
 export function TopicInput({ onSubmit }: TopicInputProps) {
@@ -18,11 +18,13 @@ export function TopicInput({ onSubmit }: TopicInputProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (topic.trim()) {
-      setIsLoading(true)
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      onSubmit(topic)
+    const trimmedTopic = topic.trim()
+    if (!trimmedTopic) return
+
+    setIsLoading(true)
+    try {
+      await Promise.resolve(onSubmit(trimmedTopic))
+    } finally {
       setIsLoading(false)
     }
   }

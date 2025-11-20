@@ -1,91 +1,74 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { DebateSide } from "@/components/debate-side"
-import { DebateVerdict } from "@/components/debate-verdict"
-import { Button } from "@/components/ui/button"
+import { useEffect, useState } from "react"
 import { ArrowLeft } from "lucide-react"
 
-interface DebateData {
-  proStance: string
-  conStance: string
-  proArguments: string[]
-  conArguments: string[]
-  proRebuttals: string[]
-  conRebuttals: string[]
-  verdict: {
-    winner: "pro" | "con" | "tie"
-    reasoning: string
-    keyPoints: string[]
-  }
-  isLoading: boolean
-}
+import { DebateSide } from "@/components/debate-side"
+import { DebateVerdict } from "@/components/debate-verdict"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { createDebate, type DebateResponse } from "@/lib/api"
 
 interface DebateContainerProps {
   topic: string
   onReset: () => void
 }
 
+type DebateData = DebateResponse & { isLoading: boolean }
+
+const createEmptyDebate = (topic: string): DebateData => ({
+  threadId: "",
+  topic,
+  proStance: "",
+  conStance: "",
+  proArguments: [],
+  conArguments: [],
+  proRebuttals: [],
+  conRebuttals: [],
+  verdict: { winner: "tie", reasoning: "", keyPoints: [] },
+  finalMarkdown: "",
+  isLoading: true,
+})
+
 export function DebateContainer({ topic, onReset }: DebateContainerProps) {
-  const [debate, setDebate] = useState<DebateData>({
-    proStance: "",
-    conStance: "",
-    proArguments: [],
-    conArguments: [],
-    proRebuttals: [],
-    conRebuttals: [],
-    verdict: { winner: "tie", reasoning: "", keyPoints: [] },
-    isLoading: true,
-  })
+  const [debate, setDebate] = useState<DebateData>(() => createEmptyDebate(topic))
   const [activeTab, setActiveTab] = useState<"debate" | "verdict">("debate")
+  const [error, setError] = useState<string | null>(null)
+  const [requestId, setRequestId] = useState(0)
 
   useEffect(() => {
-    const simulateDebate = async () => {
-      // Simulate API call to your langchain backend
-      await new Promise((resolve) => setTimeout(resolve, 2000))
+    if (!topic) return
 
-      // Mock data - replace with actual API call
-      const mockDebate: DebateData = {
-        proStance: "AI regulation is essential for society.",
-        conStance: "AI should develop freely with minimal regulation.",
-        proArguments: [
-          "Regulation ensures safety and prevents misuse of powerful AI systems",
-          "Without oversight, AI could perpetuate bias and discrimination",
-          "Clear guidelines protect worker rights in an AI-driven economy",
-        ],
-        conArguments: [
-          "Over-regulation stifles innovation and competition",
-          "Market forces naturally incentivize responsible AI development",
-          "Existing laws can address AI-related harms without new regulations",
-        ],
-        proRebuttals: [
-          "Innovation without guardrails has historically led to societal harm",
-          "Market incentives alone cannot address existential risks",
-          "Existing laws lack the specificity needed for AI governance",
-        ],
-        conRebuttals: [
-          "Regulation often lags behind technology, making it ineffective",
-          "Heavy-handed rules disadvantage smaller companies and startups",
-          "International coordination is impossible, making rules unenforceable",
-        ],
-        verdict: {
-          winner: "pro",
-          reasoning:
-            "While innovation is important, the potential risks of unregulated AI justify a balanced regulatory framework.",
-          keyPoints: [
-            "Safety considerations outweigh pure innovation speed",
-            "Regulation and innovation are not mutually exclusive",
-            "International cooperation on AI governance is achievable",
-          ],
-        },
-        isLoading: false,
-      }
+    let isMounted = true
+    const controller = new AbortController()
 
-      setDebate(mockDebate)
+    setDebate(createEmptyDebate(topic))
+    setActiveTab("debate")
+    setError(null)
+
+    createDebate(topic, { signal: controller.signal })
+      .then((data) => {
+        if (!isMounted) return
+        setDebate({ ...data, isLoading: false })
+      })
+      .catch((err: unknown) => {
+        if (!isMounted) return
+        const isAbortError =
+          (err instanceof DOMException && err.name === "AbortError") ||
+          (err instanceof Error && err.name === "AbortError")
+        if (isAbortError) return
+        const message = err instanceof Error ? err.message : "Failed to generate the debate."
+        setError(message)
+        setDebate((prev) => ({ ...prev, isLoading: false }))
+      })
+
+    return () => {
+      isMounted = false
+      controller.abort()
     }
+  }, [topic, requestId])
 
-    simulateDebate()
-  }, [topic])
+  const handleRetry = () => setRequestId((prev) => prev + 1)
 
   return (
     <div className="min-h-screen bg-background">
@@ -127,6 +110,20 @@ export function DebateContainer({ topic, onReset }: DebateContainerProps) {
           </button>
         </div>
       </div>
+
+      {error && (
+        <div className="max-w-7xl mx-auto px-4 md:px-6">
+          <Alert variant="destructive">
+            <AlertTitle>Unable to generate debate</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+          <div className="mt-4">
+            <Button onClick={handleRetry} disabled={debate.isLoading}>
+              Try again
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Content */}
       <div className="max-w-7xl mx-auto px-4 md:px-6 py-8">

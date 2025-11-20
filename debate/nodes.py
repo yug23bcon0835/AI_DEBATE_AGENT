@@ -4,6 +4,23 @@ from debate.llm import _llm
 from debate.utils import format_markdown_summary
 
 
+def _extract_content(response):
+    if response is None:
+        return ""
+    content = getattr(response, "content", None)
+    if isinstance(content, list):
+        text_chunks = []
+        for chunk in content:
+            if isinstance(chunk, dict):
+                text_chunks.append(chunk.get("text", ""))
+            else:
+                text_chunks.append(str(chunk))
+        return "".join(text_chunks)
+    if content is not None:
+        return str(content)
+    return str(response)
+
+
 def stance_generator(state: DebateState):
     topic = state["topic"]
     chain = _llm(SYSTEM_STANCE)
@@ -13,9 +30,9 @@ def stance_generator(state: DebateState):
     # naive parse
     for line in text.splitlines():
         if line.lower().startswith("a:"):
-            stance_a = line.split(":",1)[1].strip()
+            stance_a = line.split(":", 1)[1].strip()
         if line.lower().startswith("b:"):
-            stance_b = line.split(":",1)[1].strip()
+            stance_b = line.split(":", 1)[1].strip()
     state['stance_a'] = stance_a
     state['stance_b'] = stance_b
     return {
@@ -28,13 +45,13 @@ def debater_a(state: DebateState):
     stance = state["stance_a"]
     topic = state["topic"]
     chain = _llm(SYSTEM_DEBATER)
-    text = chain.invoke({
+    response = chain.invoke({
         "input": f"Debate topic: {topic}\nYour stance: {stance}\nWrite an opening argument (150-250 words)."
     })
-    
-    state['argument_a'] = text
+    argument_text = _extract_content(response)
+    state['argument_a'] = argument_text
     return {
-    "argument_a": text.content if hasattr(text, "content") else str(text)
+    "argument_a": argument_text
     }
 
 
@@ -42,28 +59,28 @@ def debater_b(state: DebateState):
     stance = state["stance_b"]
     topic = state["topic"]
     chain = _llm(SYSTEM_DEBATER)
-    text = chain.invoke({
+    response = chain.invoke({
         "input": f"Debate topic: {topic}\nYour stance: {stance}\nWrite an opening argument (150-250 words)."
     })
-    
-    state['argument_b'] = text
+    argument_text = _extract_content(response)
+    state['argument_b'] = argument_text
     return {
-    "argument_b": text.content if hasattr(text, "content") else str(text)
+    "argument_b": argument_text
     }
 
 
 def rebuttal_a(state: DebateState):
     chain = _llm(SYSTEM_REBUTTAL)
-    text = chain.invoke({
+    response = chain.invoke({
         "input": (
             f"Topic: {state['topic']}\n"
             f"Your stance A: {state['stance_a']}\n"
-            f"Opponent B's last: {state['argument_b'] if state['current_round']==0 else state['rebuttals_b']}\n"
+            f"Opponent B's last: {state['argument_b'] if state['current_round'] == 0 else state['rebuttals_b']}\n"
             f"Write a concise rebuttal (80-150 words)."
         ),
-        "side" : "A"
+        "side": "A"
     })
-    rebuttal_text = text.content if hasattr(text, "content") else str(text)
+    rebuttal_text = _extract_content(response)
     state['rebuttals_a'] = rebuttal_text
     return {
     "rebuttals_a": rebuttal_text
@@ -72,16 +89,16 @@ def rebuttal_a(state: DebateState):
 
 def rebuttal_b(state: DebateState):
     chain = _llm(SYSTEM_REBUTTAL)
-    text = chain.invoke({
+    response = chain.invoke({
         "input": (
             f"Topic: {state['topic']}\n"
             f"Your stance B: {state['stance_b']}\n"
-            f"Opponent A's last: {state['argument_a'] if state['current_round']==0 else state['rebuttals_a']}\n"
+            f"Opponent A's last: {state['argument_a'] if state['current_round'] == 0 else state['rebuttals_a']}\n"
             f"Write a concise rebuttal (80-150 words)."
         ),
-        "side" : "B"
+        "side": "B"
     })
-    rebuttal_text = text.content if hasattr(text, "content") else str(text)
+    rebuttal_text = _extract_content(response)
     state['rebuttals_b'] = rebuttal_text
     return {
     "rebuttals_b": rebuttal_text
@@ -93,10 +110,11 @@ def judge(state: DebateState):
     pack = (
         f"{JUDGE_FORMAT}"
     )
-    text = chain.invoke({"input": pack})
-    state['verdict'] = text
+    response = chain.invoke({"input": pack})
+    verdict_text = _extract_content(response)
+    state['verdict'] = verdict_text
     return {
-    "verdict": text.content if hasattr(text, "content") else str(text)
+    "verdict": verdict_text
     }
 
 
