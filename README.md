@@ -141,6 +141,46 @@ The application will open in your default browser at `http://localhost:8501`
    - Click any debate to view its results
    - Create new debates without losing previous ones
 
+## FastAPI REST API
+
+The LangGraph workflow is also exposed through FastAPI (`api/main.py`) so any HTTP client—including the Next.js frontend—can spin up debates without Streamlit.
+
+### Run locally
+
+```bash
+uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+### Endpoints
+- `GET /health` — readiness probe used by hosting providers.
+- `POST /debate` — accepts `{ "topic": "Should AI be regulated?" }` (optionally a `thread_id`) and streams the full workflow before returning structured debate data.
+
+### Environment variables
+- `CORS_ALLOW_ORIGINS` — comma-separated list of origins allowed to call the API. Defaults to `*` for local development.
+
+## Next.js Frontend (Vercel ready)
+
+The `frontend/` directory contains a modern Next.js app that consumes the FastAPI endpoint.
+
+### Local development
+
+```bash
+cd frontend
+pnpm install
+pnpm dev
+```
+
+Create a `.env` file (see `frontend/.env.example`) and set:
+
+```
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
+```
+
+### Deploying to Vercel
+1. Deploy the `frontend/` directory with Vercel.
+2. In the Vercel dashboard, add the `NEXT_PUBLIC_API_BASE_URL` environment variable pointing to your public FastAPI deployment (for example `https://debate-api.yourdomain.com`).
+3. Configure the FastAPI service with the matching origin via `CORS_ALLOW_ORIGINS`.
+
 ## Configuration
 
 ### Model Selection
@@ -164,13 +204,15 @@ DEBATE_DB = "memory.db"
 ## Dependencies
 
 - **Streamlit** - Web UI framework
+- **FastAPI + Uvicorn** - Production-ready JSON API over the LangGraph workflow
 - **LangChain Core** - LLM abstraction layer
 - **LangChain Ollama** - Ollama integration
 - **LangGraph** - Computational graph framework
 - **Pydantic** - Data validation
 - **SQLite3** - Database (built-in, via SqliteSaver)
+- **Next.js / React** - Modern frontend (see `frontend/`)
 
-See `requirements.txt` for pinned versions.
+See `requirements.txt` for pinned Python packages and `frontend/package.json` for the web stack.
 
 ## How It Works
 
@@ -235,7 +277,7 @@ See `requirements.txt` for pinned versions.
 - [ ] Multi-turn user interaction during debates
 - [ ] Audience/scoring system
 - [ ] Advanced analytics and debate statistics
-- [ ] Web API backend (FastAPI)
+- [x] Web API backend (FastAPI)
 - [ ] Docker containerization
 
 ## Contributing
